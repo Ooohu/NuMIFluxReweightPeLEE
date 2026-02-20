@@ -95,8 +95,9 @@ int main(int argc, char *argv[]) {
     
     // input file
     TFile *f = new TFile(inputFileName.c_str());
-    TTree *t_nu = (TTree*)f->Get("nuselection/NeutrinoSelectionFilter");
-    TTree *t_pot = (TTree*)f->Get("nuselection/SubRun");
+    TTree *t_nu = (TTree*)f->Get("singlephotonana/eventweight_tree");
+    TTree *t_vt = (TTree*)f->Get("singlephotonana/vertex_tree");
+    TTree *t_pot = (TTree*)f->Get("singlephotonana/pot_tree");
     
     // neutrino truth information
     int nu_pdg;
@@ -111,8 +112,10 @@ int main(int argc, char *argv[]) {
     // PPFX weights
     // CV
     float ppfx_cv;
+
     // Universes
-    std::map<std::string, std::vector<double>> *mc_weights_map = nullptr;
+	std::vector<unsigned short>* weightsFlux = nullptr;
+//    std::map<std::string, std::vector<double>> *mc_weights_map = nullptr;
 
     // branch addresses
     t_nu->SetBranchAddress("nu_pdg", &nu_pdg);
@@ -124,7 +127,8 @@ int main(int argc, char *argv[]) {
     t_nu->SetBranchAddress("par_decay_vz", &mcflux_vz);
 
     t_nu->SetBranchAddress("ppfx_cv", &ppfx_cv);
-    t_nu->SetBranchAddress("weights", &mc_weights_map);
+	t_nu->SetBranchAddress("weightsFlux", &weightsFlux);
+//    t_nu->SetBranchAddress("weightsFlux", &mc_weights_map);
 
     // output file
     //std::string::size_type pos = inputFileName.find('.');
@@ -134,6 +138,7 @@ int main(int argc, char *argv[]) {
     TFile *f_out = new TFile(filename_new.c_str(), "recreate");
     TTree *t_out_nu = t_nu->CloneTree(0);
     TTree *t_out_pot = t_pot->CloneTree();  // clone existing tree unchanged
+    TTree *t_out_vt = t_vt->CloneTree();  // clone existing tree unchanged
 
     // loop over nu tree adjusting weights and filling
     int nEntries = t_nu->GetEntries();
@@ -164,28 +169,34 @@ int main(int argc, char *argv[]) {
             exit(1);
         }
 
+		if( iEntry < 10) std::cout<<"Update ppfx:"<<ppfx_cv;
         ppfx_cv = ppfx_cv*cv_scaling_factor;
+		if( iEntry < 10) std::cout<<" to "<< ppfx_cv<<std::endl;
 
         // Also adjust CV weight in universes map
-        auto ppfx_cv_index = mc_weights_map->find("ppfx_cv_UBPPFXCV");
-        if (ppfx_cv_index != mc_weights_map->end()) ppfx_cv_index->second[0] = ppfx_cv_index->second[0] * cv_scaling_factor;
-        else {
-            std::cout << "Error. Could not find ppfx cv universe in map." << std::endl;
-            exit(1);
-        }
+//        auto ppfx_cv_index = mc_weights_map->find("ppfx_cv_UBPPFXCV");
+//        if (ppfx_cv_index != mc_weights_map->end()) ppfx_cv_index->second[0] = ppfx_cv_index->second[0] * cv_scaling_factor;
+//        else {
+//            std::cout << "Error. Could not find ppfx cv universe in map." << std::endl;
+//            exit(1);
+//        }
 
         // Universes
-        auto ppfx_universes_index = mc_weights_map->find("ppfx_all");
-
-        std::vector<double> ppfx_universes;
-        if (ppfx_universes_index != mc_weights_map->end()) ppfx_universes = ppfx_universes_index->second;
-        else {
-            std::cout << "Error. Could not find ppfx systematic universes." << std::endl;
-            exit(1);
-        }
+//        auto ppfx_universes_index = mc_weights_map->find("ppfx_all");
+//
+//        std::vector<double> ppfx_universes;
+//        if (ppfx_universes_index != mc_weights_map->end()) ppfx_universes = ppfx_universes_index->second;
+//        else {
+//            std::cout << "Error. Could not find ppfx systematic universes." << std::endl;
+//            exit(1);
+//        }
 
         // reweight universes
-        for (int idx = 0; idx < ppfx_universes_nue.size(); idx++) {
+		//ppfx_universes --> weightsFlux?
+//		std::cout<<"CHECK size :"<<std::endl;
+//		std::cout<<"CHECK  ppfx_universes_nue: "<<ppfx_universes_nue.size()<<std::endl;
+//		std::cout<<"CHECK  weightsFlux: "<<weightsFlux->size()<<std::endl;
+        for (int idx = 0; idx < weightsFlux->size(); idx++) {
             float universe_scaling_factor = 1;
 
             if (nu_pdg == 12) universe_scaling_factor = getScalingFactor(nu_e, nu_l, ppfx_universes_nue[idx]);
@@ -197,11 +208,12 @@ int main(int argc, char *argv[]) {
                 exit(1);
             }
 
-            ppfx_universes[idx] = ppfx_universes[idx] * universe_scaling_factor;
+            (*weightsFlux)[idx] = (*weightsFlux)[idx] * universe_scaling_factor;
+//            ppfx_universes[idx] = ppfx_universes[idx] * universe_scaling_factor;
         }
 
         // add updated universes into map
-        ppfx_universes_index->second = ppfx_universes;
+//        ppfx_universes_index->second = ppfx_universes;
 
         // fill
         t_out_nu->Fill();
@@ -211,11 +223,11 @@ int main(int argc, char *argv[]) {
     f->Close();
 
     // write outputs to new file
-    f_out->cd();
-    f_out->mkdir("nuselection");
-    f_out->cd("/nuselection/");
-    t_out_nu->Write("NeutrinoSelectionFilter");
-    t_out_pot->Write("SubRun");
+	TDirectory* dir = f_out->mkdir("singlephotonana");
+	dir->cd();
+    t_out_nu->Write();
+    t_out_pot->Write();
+	t_out_vt->Write();
     f_out->Close();
 
     // clean up
